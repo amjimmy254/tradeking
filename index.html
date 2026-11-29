@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TradeKing - Volatility Simulator</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0d1117; color: #c9d1d9; margin: 0; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; background: #161b22; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.5); }
+        h1 { color: #58a6ff; text-align: center; }
+        .price-display { font-size: 2em; text-align: center; margin: 20px 0; font-weight: bold; color: #3fb950; }
+        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        button { padding: 15px; font-size: 1em; cursor: pointer; border: none; border-radius: 5px; transition: 0.3s; }
+        .btn-over { background-color: #3fb950; color: white; }
+        .btn-under { background-color: #f85149; color: white; }
+        .btn-even { background-color: #58a6ff; color: white; }
+        .btn-odd { background-color: #d29922; color: white; }
+        .btn-match { background-color: #bc8cff; color: white; }
+        .btn-differ { background-color: #8b949e; color: white; }
+        button:hover { opacity: 0.8; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .balance { text-align: center; font-size: 1.5em; margin-bottom: 20px; }
+        .log { height: 150px; overflow-y: auto; background: #0d1117; padding: 10px; border: 1px solid #30363d; border-radius: 5px; font-family: monospace; }
+        .log p { margin: 5px 0; border-bottom: 1px solid #21262d; }
+        .win { color: #3fb950; }
+        .lose { color: #f85149; }
+        .input-group { margin-bottom: 10px; }
+        input[type="number"] { width: 100%; padding: 10px; background: #0d1117; border: 1px solid #30363d; color: white; border-radius: 5px; box-sizing: border-box; }
+        label { display: block; margin-bottom: 5px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>TradeKing</h1>
+        <div class="balance">Balance: $<span id="balance">10000.00</span></div>
+        <div class="price-display">Current Price: <span id="price">1000.00</span></div>
+        
+        <div class="input-group">
+            <label>Bet Amount ($):</label>
+            <input type="number" id="betAmount" value="100" min="1">
+        </div>
+
+        <div class="controls">
+            <button class="btn-over" onclick="placeBet('over')">OVER</button>
+            <button class="btn-under" onclick="placeBet('under')">UNDER</button>
+            <button class="btn-even" onclick="placeBet('even')">EVEN</button>
+            <button class="btn-odd" onclick="placeBet('odd')">ODD</button>
+            <button class="btn-match" onclick="placeBet('match')">MATCH (Last Digit)</button>
+            <button class="btn-differ" onclick="placeBet('differ')">DIFFER (Last Digit)</button>
+        </div>
+
+        <h3>History</h3>
+        <div class="log" id="log"></div>
+    </div>
+
+    <script>
+        let balance = 10000;
+        let currentPrice = 1000.00;
+        let lastDigit = 0;
+
+        // Volatility Simulation: Random Walk
+        function updatePrice() {
+            const change = (Math.random() - 0.5) * 10; // Random movement between -5 and +5
+            currentPrice += change;
+            document.getElementById('price').innerText = currentPrice.toFixed(2);
+            lastDigit = Math.floor(currentPrice * 10) % 10; // Get last digit of price
+        }
+
+        // Update price every second
+        setInterval(updatePrice, 1000);
+
+        function placeBet(type) {
+            const betInput = document.getElementById('betAmount');
+            const bet = parseFloat(betInput.value);
+            
+            if (bet > balance) {
+                alert("Insufficient balance!");
+                return;
+            }
+
+            // Deduct bet
+            balance -= bet;
+            updateBalance();
+
+            // Simulate result after 1 second (for dramatic effect)
+            setTimeout(() => {
+                let win = false;
+                let message = "";
+                
+                // Get the NEW last digit after the tick
+                const newLastDigit = Math.floor((currentPrice + (Math.random() - 0.5) * 10) * 10) % 10;
+                
+                if (type === 'over') {
+                    // Simplified: If price went up from previous tick
+                    win = currentPrice > (currentPrice - (Math.random() * 10)); 
+                } else if (type === 'under') {
+                    win = !win; // Opposite of over
+                } else if (type === 'even') {
+                    win = newLastDigit % 2 === 0;
+                } else if (type === 'odd') {
+                    win = newLastDigit % 2 !== 0;
+                } else if (type === 'match') {
+                    // For match/differ, we pick a random target digit for simplicity in this demo
+                    // In a real app, user would pick the digit. Here we simulate a "Match" bet against the house.
+                    // Let's say the house picks a random digit, and if it matches the new last digit, you win.
+                    const houseDigit = Math.floor(Math.random() * 10);
+                    win = (newLastDigit === houseDigit);
+                    message = `House picked ${houseDigit}. Last digit was ${newLastDigit}.`;
+                } else if (type === 'differ') {
+                    const houseDigit = Math.floor(Math.random() * 10);
+                    win = (newLastDigit !== houseDigit);
+                    message = `House picked ${houseDigit}. Last digit was ${newLastDigit}.`;
+                }
+
+                if (win) {
+                    balance += bet * 2; // 2x payout
+                    addLog(`WIN! You won $${bet * 2}.`, 'win');
+                } else {
+                    addLog(`LOST. You lost $${bet}.`, 'lose');
+                }
+                updateBalance();
+            }, 500);
+        }
+
+        function updateBalance() {
+            document.getElementById('balance').innerText = balance.toFixed(2);
+        }
+
+        function addLog(text, className) {
+            const log = document.getElementById('log');
+            const p = document.createElement('p');
+            p.className = className;
+            p.innerText = `[${new Date().toLocaleTimeString()}] ${text}`;
+            log.prepend(p);
+        }
+    </script>
+</body>
+</html>
