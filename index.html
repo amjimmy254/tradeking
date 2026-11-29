@@ -3,38 +3,58 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TradeKing - Volatility Simulator</title>
+    <title>TradeKing - Volatility Pro</title>
+    <!-- Import Chart.js for the live graph -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0d1117; color: #c9d1d9; margin: 0; padding: 20px; }
-        .container { max-width: 800px; margin: 0 auto; background: #161b22; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.5); }
-        h1 { color: #58a6ff; text-align: center; }
-        .price-display { font-size: 2em; text-align: center; margin: 20px 0; font-weight: bold; color: #3fb950; }
-        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
-        button { padding: 15px; font-size: 1em; cursor: pointer; border: none; border-radius: 5px; transition: 0.3s; }
+        .container { max-width: 900px; margin: 0 auto; background: #161b22; padding: 20px; border-radius: 8px; box-shadow: 0 0 15px rgba(0,0,0,0.5); }
+        h1 { color: #58a6ff; text-align: center; margin-bottom: 10px; }
+        
+        /* Chart Container */
+        .chart-container { position: relative; height: 300px; width: 100%; margin-bottom: 20px; }
+        
+        /* Price Display */
+        .price-display { font-size: 1.8em; text-align: center; margin: 10px 0; font-weight: bold; }
+        .price-up { color: #3fb950; }
+        .price-down { color: #f85149; }
+
+        /* Controls Grid */
+        .controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+        button { padding: 12px; font-size: 1em; cursor: pointer; border: none; border-radius: 5px; transition: 0.2s; font-weight: bold; }
         .btn-over { background-color: #3fb950; color: white; }
         .btn-under { background-color: #f85149; color: white; }
         .btn-even { background-color: #58a6ff; color: white; }
         .btn-odd { background-color: #d29922; color: white; }
         .btn-match { background-color: #bc8cff; color: white; }
         .btn-differ { background-color: #8b949e; color: white; }
-        button:hover { opacity: 0.8; }
+        button:hover { opacity: 0.9; transform: scale(1.02); }
         button:disabled { opacity: 0.5; cursor: not-allowed; }
-        .balance { text-align: center; font-size: 1.5em; margin-bottom: 20px; }
-        .log { height: 150px; overflow-y: auto; background: #0d1117; padding: 10px; border: 1px solid #30363d; border-radius: 5px; font-family: monospace; }
-        .log p { margin: 5px 0; border-bottom: 1px solid #21262d; }
+
+        /* Balance & Input */
+        .balance { text-align: center; font-size: 1.4em; margin-bottom: 15px; color: #ffd700; }
+        .input-group { margin-bottom: 15px; }
+        input[type="number"] { width: 100%; padding: 12px; background: #0d1117; border: 1px solid #30363d; color: white; border-radius: 5px; box-sizing: border-box; font-size: 1.1em; }
+        
+        /* History Log */
+        .log { height: 150px; overflow-y: auto; background: #0d1117; padding: 10px; border: 1px solid #30363d; border-radius: 5px; font-family: monospace; font-size: 0.9em; }
+        .log p { margin: 5px 0; border-bottom: 1px solid #21262d; padding: 5px 0; }
         .win { color: #3fb950; }
         .lose { color: #f85149; }
-        .input-group { margin-bottom: 10px; }
-        input[type="number"] { width: 100%; padding: 10px; background: #0d1117; border: 1px solid #30363d; color: white; border-radius: 5px; box-sizing: border-box; }
-        label { display: block; margin-bottom: 5px; }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>TradeKing</h1>
         <div class="balance">Balance: $<span id="balance">10000.00</span></div>
-        <div class="price-display">Current Price: <span id="price">1000.00</span></div>
         
+        <!-- Live Chart -->
+        <div class="chart-container">
+            <canvas id="priceChart"></canvas>
+        </div>
+        
+        <div class="price-display" id="priceDisplay">Price: 1000.00</div>
+
         <div class="input-group">
             <label>Bet Amount ($):</label>
             <input type="number" id="betAmount" value="100" min="1">
@@ -45,40 +65,97 @@
             <button class="btn-under" onclick="placeBet('under')">UNDER</button>
             <button class="btn-even" onclick="placeBet('even')">EVEN</button>
             <button class="btn-odd" onclick="placeBet('odd')">ODD</button>
-            <button class="btn-match" onclick="placeBet('match')">MATCH (Last Digit)</button>
-            <button class="btn-differ" onclick="placeBet('differ')">DIFFER (Last Digit)</button>
+            <button class="btn-match" onclick="placeBet('match')">MATCH</button>
+            <button class="btn-differ" onclick="placeBet('differ')">DIFFER</button>
         </div>
 
-        <h3>History</h3>
+        <h3>Trade History</h3>
         <div class="log" id="log"></div>
     </div>
 
     <script>
+        // --- Configuration ---
         let balance = 10000;
         let currentPrice = 1000.00;
-        let lastDigit = 0;
+        let priceHistory = [];
+        let labels = [];
+        const maxDataPoints = 50; // Show last 50 seconds on chart
 
-        // Volatility Simulation: Random Walk
+        // --- Chart Setup ---
+        const ctx = document.getElementById('priceChart').getContext('2d');
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Volatility Index',
+                    data: priceHistory,
+                    borderColor: '#58a6ff',
+                    backgroundColor: 'rgba(88, 166, 255, 0.1)',
+                    borderWidth: 2,
+                    tension: 0.4, // Smooth curves
+                    fill: true,
+                    pointRadius: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { display: false }, // Hide time labels for cleaner look
+                    y: { 
+                        grid: { color: '#21262d' },
+                        ticks: { color: '#8b949e' }
+                    }
+                },
+                plugins: {
+                    legend: { display: false }
+                },
+                animation: { duration: 0 } // No animation for real-time feel
+            }
+        });
+
+        // --- Volatility Engine ---
         function updatePrice() {
-            const change = (Math.random() - 0.5) * 10; // Random movement between -5 and +5
+            // Random walk with slight momentum
+            const change = (Math.random() - 0.5) * 8; 
             currentPrice += change;
-            document.getElementById('price').innerText = currentPrice.toFixed(2);
-            lastDigit = Math.floor(currentPrice * 10) % 10; // Get last digit of price
+            
+            // Update Chart Data
+            priceHistory.push(currentPrice);
+            labels.push(new Date().toLocaleTimeString());
+            
+            if (priceHistory.length > maxDataPoints) {
+                priceHistory.shift();
+                labels.shift();
+            }
+            
+            chart.update();
+
+            // Update Text Display
+            const priceEl = document.getElementById('priceDisplay');
+            priceEl.innerText = `Price: ${currentPrice.toFixed(2)}`;
+            priceEl.className = change >= 0 ? 'price-display price-up' : 'price-display price-down';
         }
 
-        // Update price every second
+        // Update chart every 1 second
         setInterval(updatePrice, 1000);
 
+        // --- Betting Logic ---
         function placeBet(type) {
             const betInput = document.getElementById('betAmount');
             const bet = parseFloat(betInput.value);
             
+            if (isNaN(bet) || bet <= 0) {
+                alert("Please enter a valid bet amount.");
+                return;
+            }
             if (bet > balance) {
                 alert("Insufficient balance!");
                 return;
             }
 
-            // Deduct bet
+            // Deduct bet immediately
             balance -= bet;
             updateBalance();
 
@@ -100,9 +177,6 @@
                 } else if (type === 'odd') {
                     win = newLastDigit % 2 !== 0;
                 } else if (type === 'match') {
-                    // For match/differ, we pick a random target digit for simplicity in this demo
-                    // In a real app, user would pick the digit. Here we simulate a "Match" bet against the house.
-                    // Let's say the house picks a random digit, and if it matches the new last digit, you win.
                     const houseDigit = Math.floor(Math.random() * 10);
                     win = (newLastDigit === houseDigit);
                     message = `House picked ${houseDigit}. Last digit was ${newLastDigit}.`;
